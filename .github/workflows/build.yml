@@ -125,11 +125,6 @@ jobs:
           S=$(find project -name Settings.java -path '*app/Settings.java' | head -1)
           sed -i 's/String defaultCountryCode = Locale.getDefault().getCountry();/String defaultCountryCode = new Locale("si", "LK").getCountry();/' "$S"
           grep -n "defaultCountryCode =" "$S"
-        - name: Disable auto update check
-        run: |
-          M=$(find project -name MainActivity.java -path '*gui/activities*' | head -1)
-          sed -i 's/if (!updatesCheckerTaskRan) {/if (false \&\& !updatesCheckerTaskRan) {/' "$M"
-          grep -n "updatesCheckerTaskRan" "$M"
         - name: Disable update checker
         run: |
           U=$(find project -name UpdatesCheckerTask.java | head -1)
