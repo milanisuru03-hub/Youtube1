@@ -12,7 +12,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Unzip project
-        run: unzip -q Youtube-WE-lite.zip
+        run: unzip -q Youtube-WE.zip
       - name: Build
         working-directory: Youtube-WE-lite
         run: |
