@@ -188,6 +188,98 @@ jobs:
           open(u, 'w').write(t.replace(old, '// update check disabled'))
           print('update checks disabled')
           PYEOF
+      - name: Fix video decoder crash
+        run: |
+          D=$(dirname "$(find project -name DatasourceBuilder.java | head -1)")
+          cat > "$D/SafeRenderersFactory.java" <<'EOF'
+          package free.rm.skytube.gui.businessobjects;
+
+          import android.content.Context;
+          import android.media.MediaFormat;
+          import android.os.Handler;
+
+          import androidx.annotation.Nullable;
+
+          import com.google.android.exoplayer2.DefaultRenderersFactory;
+          import com.google.android.exoplayer2.Format;
+          import com.google.android.exoplayer2.Renderer;
+          import com.google.android.exoplayer2.mediacodec.MediaCodecAdapter;
+          import com.google.android.exoplayer2.mediacodec.MediaCodecSelector;
+          import com.google.android.exoplayer2.video.MediaCodecVideoRenderer;
+          import com.google.android.exoplayer2.video.VideoRendererEventListener;
+
+          import java.util.ArrayList;
+
+          /** Works around a crash of the video decoder on very old Android versions. */
+          public class SafeRenderersFactory extends DefaultRenderersFactory {
+              public SafeRenderersFactory(Context context) {
+                  super(context);
+              }
+
+              @Override
+              protected void buildVideoRenderers(
+                      Context context,
+                      int extensionRendererMode,
+                      MediaCodecSelector selector,
+                      boolean enableDecoderFallback,
+                      Handler eventHandler,
+                      VideoRendererEventListener eventListener,
+                      long allowedVideoJoiningTimeMs,
+                      ArrayList<Renderer> out) {
+                  out.add(new SafeVideoRenderer(
+                          context,
+                          getCodecAdapterFactory(),
+                          selector,
+                          allowedVideoJoiningTimeMs,
+                          enableDecoderFallback,
+                          eventHandler,
+                          eventListener));
+              }
+
+              private static class SafeVideoRenderer extends MediaCodecVideoRenderer {
+                  SafeVideoRenderer(
+                          Context context,
+                          MediaCodecAdapter.Factory factory,
+                          MediaCodecSelector selector,
+                          long joiningTimeMs,
+                          boolean fallback,
+                          Handler handler,
+                          VideoRendererEventListener listener) {
+                      super(context, factory, selector, joiningTimeMs, fallback,
+                              handler, listener, 50);
+                  }
+
+                  @Override
+                  protected void onOutputFormatChanged(Format format,
+                                                       @Nullable MediaFormat mediaFormat) {
+                      MediaFormat mf = mediaFormat;
+                      if (mf == null) {
+                          String mime = format.sampleMimeType;
+                          if (mime == null) {
+                              mime = "video/avc";
+                          }
+                          int w = Math.max(format.width, 16);
+                          int h = Math.max(format.height, 16);
+                          mf = MediaFormat.createVideoFormat(mime, w, h);
+                      }
+                      super.onOutputFormatChanged(format, mf);
+                  }
+              }
+          }
+          EOF
+          python3 - <<'PYEOF'
+          import glob
+          p = glob.glob('project/**/YouTubePlayerV2Fragment.java', recursive=True)[0]
+          s = open(p).read()
+          imp = 'import com.google.android.exoplayer2.DefaultRenderersFactory;'
+          assert imp in s
+          imp2 = 'import free.rm.skytube.gui.businessobjects.SafeRenderersFactory;'
+          s = s.replace(imp, imp + '\n' + imp2)
+          old = 'new DefaultRenderersFactory(context);'
+          assert old in s
+          s = s.replace(old, 'new SafeRenderersFactory(context);')
+          open(p, 'w').write(s)
+          PYEOF
       - name: Build
         run: |
           cd "$(dirname "$(find project -name gradlew | head -1)")"
@@ -197,4 +289,3 @@ jobs:
         with:
           name: Youtube-WE-apk
           path: project/**/app/build/outputs/apk/oss/debug/*.apk
-          
