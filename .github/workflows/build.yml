@@ -12,13 +12,15 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Unzip project
-        run: unzip -q Youtube-WE.zip
-      - name: Build
-        working-directory: Youtube-WE
         run: |
+          ls
+          unzip -q "$(ls *.zip | head -1)" -d project
+      - name: Build
+        run: |
+          cd "$(dirname "$(find project -name gradlew | head -1)")"
           chmod +x gradlew
           ./gradlew assembleOssDebug
       - uses: actions/upload-artifact@v4
         with:
           name: Youtube-WE-apk
-          path: Youtube-WE/app/build/outputs/apk/oss/debug/*.apk
+          path: project/**/app/build/outputs/apk/oss/debug/*.apk
