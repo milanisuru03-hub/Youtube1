@@ -53,7 +53,7 @@ jobs:
               sed -i '0,/^package .*;/s//&\nimport free.rm.skytube.businessobjects.PendingIntentCompat;/' "$f"
             fi
           done
-      - name: Add diagnostics
+      - name: Player fixes and diagnostics
         run: |
           python3 - <<'PYEOF'
           import glob
@@ -65,10 +65,45 @@ jobs:
           s = s.replace(b, b + '\n dbgToast("stream " + selection.getResolution() + " hls=" + (selection.getHlsUrl() != null));')
           d = 'Logger.e(this, ":: onPlayerError " + error.getMessage(), error);'
           s = s.replace(d, d + '\n dbgToast("ERR " + error.getErrorCodeName() + " " + error.getMessage());')
+          s = s.replace('videoPlaybackError(e.getMessage());', 'videoPlaybackError(describe(e));')
+          f = 'videoPlaybackError(NewPipeUtils.getUserFriendlyErrorMessage(getContext(), throwable));'
+          s = s.replace(f, 'videoPlaybackError(describe(throwable) + "\\n" + NewPipeUtils.getUserFriendlyErrorMessage(getContext(), throwable));')
           c = 'private void videoPlaybackError(String errorMessage) {'
-          helper = 'private void dbgToast(String msg) {\n try {\n Context c = getContext();\n if (c != null) {\n android.widget.Toast.makeText(c, msg, android.widget.Toast.LENGTH_LONG).show();\n }\n } catch (RuntimeException ignored) {\n // diagnostics only\n }\n }\n\n '
+          helper = '''private static String describe(Throwable t) {
+          StringBuilder sb = new StringBuilder();
+          int depth = 0;
+          while (t != null && depth < 3) {
+          sb.append(t.getClass().getName()).append(": ").append(t.getMessage()).append('\\n');
+          StackTraceElement[] st = t.getStackTrace();
+          for (int i = 0; i < st.length && i < 4; i++) {
+          sb.append("  at ").append(st[i].getClassName()).append('.').append(st[i].getMethodName()).append(':').append(st[i].getLineNumber()).append('\\n');
+          }
+          t = t.getCause();
+          depth++;
+          }
+          return sb.toString();
+          }
+
+          private void dbgToast(String msg) {
+          try {
+          Context c = getContext();
+          if (c != null) {
+          android.widget.Toast.makeText(c, msg, android.widget.Toast.LENGTH_LONG).show();
+          }
+          } catch (RuntimeException ignored) {
+          // diagnostics only
+          }
+          }
+
+          '''
           s = s.replace(c, helper + c)
           open(p, 'w').write(s)
+          q = glob.glob('project/**/DatasourceBuilder.java', recursive=True)[0]
+          t = open(q).read()
+          old = '} catch (CreationException | IOException | NullPointerException e) {\n                        Logger.w(this, "Could not create DASH manifest for YouTube progressive "'
+          assert old in t
+          t = t.replace(old, '} catch (Exception | LinkageError e) {\n                        Logger.w(this, "Could not create DASH manifest for YouTube progressive "')
+          open(q, 'w').write(t)
           PYEOF
       - name: Build
         run: |
