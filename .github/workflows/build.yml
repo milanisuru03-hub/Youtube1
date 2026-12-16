@@ -105,11 +105,21 @@ jobs:
           t = t.replace(old, '} catch (Exception | LinkageError e) {\n                        Logger.w(this, "Could not create DASH manifest for YouTube progressive "')
           open(q, 'w').write(t)
           PYEOF
-      - name: Force compatible formats
+      - name: Compatible formats (H.264 up to 480p)
         run: |
           S=$(find project -name Settings.java -path '*app/Settings.java' | head -1)
-          sed -i 's/boolean useNewFormats = prefs.getBoolean(SkyTubeApp.getStr(R.string.pref_key_use_newer_formats), false);/boolean useNewFormats = false;/' "$S"
-          grep -n "useNewFormats" "$S"
+          sed -i 's/boolean useNewFormats = prefs.getBoolean(SkyTubeApp.getStr(R.string.pref_key_use_newer_formats), false);/boolean useNewFormats = true;/' "$S"
+          grep -n "useNewFormats =" "$S"
+          python3 - <<'PYEOF'
+          import glob
+          q = glob.glob('project/**/StreamSelectionPolicy.java', recursive=True)[0]
+          t = open(q).read()
+          old = 'streams.addAll(streamInfo.getVideoOnlyStreams());'
+          assert old in t
+          new = 'for (VideoStream vs : streamInfo.getVideoOnlyStreams()) { String codec = vs.getCodec(); VideoResolution res = VideoResolution.resolutionToVideoResolution(vs.getResolution()); if (codec != null && codec.startsWith("avc1") && res != VideoResolution.RES_UNKNOWN && res.ordinal() <= VideoResolution.RES_480P.ordinal()) { streams.add(vs); } }'
+          t = t.replace(old, new)
+          open(q, 'w').write(t)
+          PYEOF
       - name: Default country Sri Lanka
         run: |
           S=$(find project -name Settings.java -path '*app/Settings.java' | head -1)
