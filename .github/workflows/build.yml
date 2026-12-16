@@ -14,11 +14,11 @@ jobs:
       - name: Unzip project
         run: unzip -q Youtube-WE.zip
       - name: Build
-        working-directory: Youtube-WE-lite
+        working-directory: Youtube-WE
         run: |
           chmod +x gradlew
           ./gradlew assembleOssDebug
       - uses: actions/upload-artifact@v4
         with:
           name: Youtube-WE-apk
-          path: Youtube-WE-lite/app/build/outputs/apk/oss/debug/*.apk
+          path: Youtube-WE/app/build/outputs/apk/oss/debug/*.apk
