@@ -61,13 +61,17 @@ jobs:
           s = open(p).read()
           a = ('Logger.i(this, ">> onPlayerStateChanged " + playWhenReady'
                ' + " state=" + playbackState);')
-          s = s.replace(a, a + '\n dbgToast("state=" + playbackState + " play=" + playWhenReady);')
+          t1 = '\n dbgToast("state=" + playbackState'
+          t1 += ' + " play=" + playWhenReady);'
+          s = s.replace(a, a + t1)
           b = ('Logger.i(YouTubePlayerV2Fragment.this, ">> PLAYING: %s, audio: %s",'
                ' selection.getVideoStreamUri(), selection.getAudioStreamUri());')
           s = s.replace(b, b + '\n dbgToast("stream " + selection.getResolution());')
           d = 'Logger.e(this, ":: onPlayerError " + error.getMessage(), error);'
           s = s.replace(d, d + '\n dbgToast("ERR " + error.getErrorCodeName());')
-          s = s.replace('videoPlaybackError(e.getMessage());', 'videoPlaybackError(describe(e));')
+          e1 = 'videoPlaybackError(e.getMessage());'
+          e2 = 'videoPlaybackError(describe(e));'
+          s = s.replace(e1, e2)
           f = ('videoPlaybackError(NewPipeUtils.getUserFriendlyErrorMessage('
                'getContext(), throwable));')
           g = ('videoPlaybackError(describe(throwable) + "\\n" + '
@@ -78,11 +82,13 @@ jobs:
           StringBuilder sb = new StringBuilder();
           int depth = 0;
           while (t != null && depth < 3) {
-          sb.append(t.getClass().getName()).append(": ").append(t.getMessage()).append('\\n');
+          sb.append(t.getClass().getName()).append(": ");
+          sb.append(t.getMessage()).append('\\n');
           StackTraceElement[] st = t.getStackTrace();
           for (int i = 0; i < st.length && i < 4; i++) {
           sb.append("  at ").append(st[i].getClassName()).append('.');
-          sb.append(st[i].getMethodName()).append(':').append(st[i].getLineNumber()).append('\\n');
+          sb.append(st[i].getMethodName()).append(':');
+          sb.append(st[i].getLineNumber()).append('\\n');
           }
           t = t.getCause();
           depth++;
@@ -94,7 +100,7 @@ jobs:
           try {
           Context c = getContext();
           if (c != null) {
-          android.widget.Toast.makeText(c, msg, android.widget.Toast.LENGTH_LONG).show();
+          android.widget.Toast.makeText(c, msg, 1).show();
           }
           } catch (RuntimeException ignored) {
           // diagnostics only
@@ -118,7 +124,8 @@ jobs:
           import glob
           p = glob.glob('project/**/YouTubePlayerV2Fragment.java', recursive=True)[0]
           s = open(p).read()
-          old = 'String errorMessage = cause != null ? cause.getMessage() : error.getMessage();'
+          old = ('String errorMessage = cause != null ? '
+                 'cause.getMessage() : error.getMessage();')
           new = ('String errorMessage = error.getErrorCodeName() + "\\n" + '
                  'describe(cause != null ? cause : error);')
           assert old in s
@@ -163,7 +170,31 @@ jobs:
           assert old in s
           open(p, 'w').write(s.replace(old, new))
           PYEOF
-      - name: Disable auto update check
+      - name: Disable update checks
         run: |
-          M=$(find project -name MainActivity.java -path '*gui/activities*' | head -1)
-          sed -i 's/if (!updatesCheckerTaskRan) {/if (false \&\& !updatesCheckerTaskRan) {/'
+          python3 - <<'PYEOF'
+          import glob
+          m = glob.glob('project/**/gui/activities/MainActivity.java',
+                        recursive=True)[0]
+          s = open(m).read()
+          old = 'if (!updatesCheckerTaskRan) {'
+          assert old in s
+          open(m, 'w').write(s.replace(old, 'if (false && !updatesCheckerTaskRan) {'))
+          u = glob.glob('project/**/updates/UpdatesCheckerTask.java',
+                        recursive=True)[0]
+          t = open(u).read()
+          old = 'updatesChecker.checkForUpdates();'
+          assert old in t
+          open(u, 'w').write(t.replace(old, '// update check disabled'))
+          print('update checks disabled')
+          PYEOF
+      - name: Build
+        run: |
+          cd "$(dirname "$(find project -name gradlew | head -1)")"
+          chmod +x gradlew
+          ./gradlew assembleOssDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Youtube-WE-apk
+          path: project/**/app/build/outputs/apk/oss/debug/*.apk
+          
