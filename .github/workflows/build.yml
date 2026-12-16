@@ -59,15 +59,20 @@ jobs:
           import glob
           p = glob.glob('project/**/YouTubePlayerV2Fragment.java', recursive=True)[0]
           s = open(p).read()
-          a = 'Logger.i(this, ">> onPlayerStateChanged " + playWhenReady + " state=" + playbackState);'
+          a = ('Logger.i(this, ">> onPlayerStateChanged " + playWhenReady'
+               ' + " state=" + playbackState);')
           s = s.replace(a, a + '\n dbgToast("state=" + playbackState + " play=" + playWhenReady);')
-          b = 'Logger.i(YouTubePlayerV2Fragment.this, ">> PLAYING: %s, audio: %s", selection.getVideoStreamUri(), selection.getAudioStreamUri());'
-          s = s.replace(b, b + '\n dbgToast("stream " + selection.getResolution() + " hls=" + (selection.getHlsUrl() != null));')
+          b = ('Logger.i(YouTubePlayerV2Fragment.this, ">> PLAYING: %s, audio: %s",'
+               ' selection.getVideoStreamUri(), selection.getAudioStreamUri());')
+          s = s.replace(b, b + '\n dbgToast("stream " + selection.getResolution());')
           d = 'Logger.e(this, ":: onPlayerError " + error.getMessage(), error);'
-          s = s.replace(d, d + '\n dbgToast("ERR " + error.getErrorCodeName() + " " + error.getMessage());')
+          s = s.replace(d, d + '\n dbgToast("ERR " + error.getErrorCodeName());')
           s = s.replace('videoPlaybackError(e.getMessage());', 'videoPlaybackError(describe(e));')
-          f = 'videoPlaybackError(NewPipeUtils.getUserFriendlyErrorMessage(getContext(), throwable));'
-          s = s.replace(f, 'videoPlaybackError(describe(throwable) + "\\n" + NewPipeUtils.getUserFriendlyErrorMessage(getContext(), throwable));')
+          f = ('videoPlaybackError(NewPipeUtils.getUserFriendlyErrorMessage('
+               'getContext(), throwable));')
+          g = ('videoPlaybackError(describe(throwable) + "\\n" + '
+               'NewPipeUtils.getUserFriendlyErrorMessage(getContext(), throwable));')
+          s = s.replace(f, g)
           c = 'private void videoPlaybackError(String errorMessage) {'
           helper = '''private static String describe(Throwable t) {
           StringBuilder sb = new StringBuilder();
@@ -76,7 +81,8 @@ jobs:
           sb.append(t.getClass().getName()).append(": ").append(t.getMessage()).append('\\n');
           StackTraceElement[] st = t.getStackTrace();
           for (int i = 0; i < st.length && i < 4; i++) {
-          sb.append("  at ").append(st[i].getClassName()).append('.').append(st[i].getMethodName()).append(':').append(st[i].getLineNumber()).append('\\n');
+          sb.append("  at ").append(st[i].getClassName()).append('.');
+          sb.append(st[i].getMethodName()).append(':').append(st[i].getLineNumber()).append('\\n');
           }
           t = t.getCause();
           depth++;
@@ -100,4 +106,64 @@ jobs:
           open(p, 'w').write(s)
           q = glob.glob('project/**/DatasourceBuilder.java', recursive=True)[0]
           t = open(q).read()
-          old = '} catch (CreationException | IOException | NullPointerException e) {\n                        Logger.w(this,
+          k = 'catch (CreationException | IOException | NullPointerException e)'
+          i = t.index('fromProgressiveStreamingUrl')
+          j = t.index(k, i)
+          t = t[:j] + 'catch (Exception | LinkageError e)' + t[j + len(k):]
+          open(q, 'w').write(t)
+          PYEOF
+      - name: Show full player error
+        run: |
+          python3 - <<'PYEOF'
+          import glob
+          p = glob.glob('project/**/YouTubePlayerV2Fragment.java', recursive=True)[0]
+          s = open(p).read()
+          old = 'String errorMessage = cause != null ? cause.getMessage() : error.getMessage();'
+          new = ('String errorMessage = error.getErrorCodeName() + "\\n" + '
+                 'describe(cause != null ? cause : error);')
+          assert old in s
+          open(p, 'w').write(s.replace(old, new))
+          PYEOF
+      - name: Compatible formats (H.264 up to 480p)
+        run: |
+          python3 - <<'PYEOF'
+          import glob
+          p = glob.glob('project/**/app/Settings.java', recursive=True)[0]
+          s = open(p).read()
+          old = ('boolean useNewFormats = prefs.getBoolean('
+                 'SkyTubeApp.getStr(R.string.pref_key_use_newer_formats), false);')
+          assert old in s
+          open(p, 'w').write(s.replace(old, 'boolean useNewFormats = true;'))
+          PYEOF
+          python3 - <<'PYEOF'
+          import glob
+          q = glob.glob('project/**/StreamSelectionPolicy.java', recursive=True)[0]
+          t = open(q).read()
+          old = 'streams.addAll(streamInfo.getVideoOnlyStreams());'
+          assert old in t
+          new = ('for (VideoStream vs : streamInfo.getVideoOnlyStreams()) {'
+                 ' String codec = vs.getCodec();'
+                 ' VideoResolution res = VideoResolution.resolutionToVideoResolution('
+                 'vs.getResolution());'
+                 ' if (codec != null && codec.startsWith("avc1")'
+                 ' && res != VideoResolution.RES_UNKNOWN'
+                 ' && res.ordinal() <= VideoResolution.RES_480P.ordinal()) {'
+                 ' streams.add(vs); } }')
+          t = t.replace(old, new)
+          open(q, 'w').write(t)
+          PYEOF
+      - name: Default country Sri Lanka
+        run: |
+          python3 - <<'PYEOF'
+          import glob
+          p = glob.glob('project/**/app/Settings.java', recursive=True)[0]
+          s = open(p).read()
+          old = 'String defaultCountryCode = Locale.getDefault().getCountry();'
+          new = 'String defaultCountryCode = new Locale("si", "LK").getCountry();'
+          assert old in s
+          open(p, 'w').write(s.replace(old, new))
+          PYEOF
+      - name: Disable auto update check
+        run: |
+          M=$(find project -name MainActivity.java -path '*gui/activities*' | head -1)
+          sed -i 's/if (!updatesCheckerTaskRan) {/if (false \&\& !updatesCheckerTaskRan) {/'
