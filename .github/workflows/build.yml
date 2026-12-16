@@ -1,0 +1,24 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Unzip project
+        run: unzip -q Youtube-WE-lite.zip
+      - name: Build
+        working-directory: Youtube-WE-lite
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleOssDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Youtube-WE-apk
+          path: Youtube-WE-lite/app/build/outputs/apk/oss/debug/*.apk
