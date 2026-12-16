@@ -15,6 +15,11 @@ jobs:
         run: |
           ls
           unzip -q "$(ls *.zip | head -1)" -d project
+      - name: Fix for Android 4.1
+        run: |
+          F=$(find project -path '*/app/build.gradle' | head -1)
+          sed -i "s#androidx.media:media:1.7.0#androidx.media:media:1.6.0#" "$F"
+          grep -n "androidx.media" "$F"
       - name: Build
         run: |
           cd "$(dirname "$(find project -name gradlew | head -1)")"
